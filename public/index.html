@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>Tic Tac Toe</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 700px;
+      margin: 40px auto;
+      text-align: center;
+    }
+
+    input, button {
+      padding: 10px;
+      margin: 6px;
+      font-size: 16px;
+    }
+
+    #board {
+      display: grid;
+      grid-template-columns: repeat(3, 100px);
+      gap: 6px;
+      justify-content: center;
+      margin-top: 20px;
+    }
+
+    #board button {
+      width: 100px;
+      height: 100px;
+      font-size: 28px;
+      cursor: pointer;
+    }
+
+    .info {
+      margin-top: 10px;
+      font-weight: bold;
+    }
+
+    #leaderboard {
+      margin-top: 20px;
+      text-align: left;
+      display: inline-block;
+      min-width: 220px;
+    }
+  </style>
+</head>
+<body>
+
+  <h2>Tic Tac Toe</h2>
+
+  <div>
+    <input id="username" placeholder="Enter username" />
+  </div>
+
+  <div>
+    <button onclick="createRoom()">Create Room</button>
+  </div>
+
+  <h3>Join Room</h3>
+  <div>
+    <input id="roomInput" placeholder="Enter room code" />
+    <button onclick="joinRoom()">Join</button>
+  </div>
+
+  <h3 id="roomCode"></h3>
+  <div class="info" id="status">Not connected yet</div>
+  <div class="info" id="playerInfo"></div>
+
+  <div id="board"></div>
+
+  <div style="margin-top: 20px;">
+    <button onclick="loadLeaderboard()">Show Leaderboard</button>
+  </div>
+
+  <div id="leaderboard"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+
+    let roomId = "";
+    let mySymbol = "";
+    let myTurn = false;
+    let gameStarted = false;
+
+    const boardDiv = document.getElementById("board");
+    const statusDiv = document.getElementById("status");
+    const roomCodeDiv = document.getElementById("roomCode");
+    const playerInfoDiv = document.getElementById("playerInfo");
+    const leaderboardDiv = document.getElementById("leaderboard");
+
+    const cells = [];
+
+    for (let i = 0; i < 9; i++) {
+      const cell = document.createElement("button");
+      cell.innerText = "";
+      cell.onclick = () => handleCellClick(i);
+      boardDiv.appendChild(cell);
+      cells.push(cell);
+    }
+
+    function handleCellClick(index) {
+      if (!gameStarted) {
+        alert("Wait for the game to start");
+        return;
+      }
+
+      if (!myTurn) {
+        alert("Not your turn");
+        return;
+      }
+
+      if (cells[index].innerText !== "") {
+        return;
+      }
+
+      socket.emit("move", {
+        roomId,
+        index
+      });
+    }
+
+    function createRoom() {
+      const username = document.getElementById("username").value.trim();
+      if (!username) {
+        alert("Enter a username");
+        return;
+      }
+
+      socket.emit("createRoom", { username });
+    }
+
+    function joinRoom() {
+      const username = document.getElementById("username").value.trim();
+      const code = document.getElementById("roomInput").value.trim().toUpperCase();
+
+      if (!username) {
+        alert("Enter a username");
+        return;
+      }
+
+      if (!code) {
+        alert("Enter room code");
+        return;
+      }
+
+      roomId = code;
+      socket.emit("joinRoom", { roomId, username });
+    }
+
+    socket.on("connect", () => {
+      statusDiv.innerText = "Connected. Enter a username to start.";
+    });
+
+    socket.on("roomCreated", (data) => {
+      roomId = data.roomId;
+      mySymbol = data.symbol;
+
+      roomCodeDiv.innerText = "Room Code: " + roomId;
+      statusDiv.innerText = "Room created. Share this code with the second player.";
+      playerInfoDiv.innerText = "You are: " + mySymbol;
+
+      gameStarted = false;
+      myTurn = false;
+      updateBoard(["", "", "", "", "", "", "", "", ""]);
+    });
+
+    socket.on("waitingForPlayer", (data) => {
+      statusDiv.innerText = "Waiting for opponent in room " + data.roomId;
+    });
+
+    socket.on("startGame", (data) => {
+      const me = data.players.find((p) => p.id === socket.id);
+      if (!me) return;
+
+      roomId = data.roomId;
+      mySymbol = me.symbol;
+      gameStarted = true;
+
+      updateBoard(data.board);
+
+      myTurn = (data.turn === mySymbol);
+
+      const otherPlayer = data.players.find((p) => p.id !== socket.id);
+
+      roomCodeDiv.innerText = "Room Code: " + roomId;
+      playerInfoDiv.innerText =
+        "You are: " + mySymbol + (otherPlayer ? " | Opponent: " + otherPlayer.username : "");
+
+      statusDiv.innerText = myTurn ? "Game started. Your turn." : "Game started. Opponent's turn.";
+    });
+
+    socket.on("updateBoard", ({ board, turn }) => {
+      updateBoard(board);
+      myTurn = (turn === mySymbol);
+      statusDiv.innerText = myTurn ? "Your turn" : "Opponent's turn";
+    });
+
+    socket.on("gameOver", ({ winner, board }) => {
+      updateBoard(board);
+      gameStarted = false;
+      myTurn = false;
+
+      statusDiv.innerText =
+        winner === "Draw"
+          ? "Game over. It's a draw."
+          : "Game over. Winner: " + winner;
+
+      loadLeaderboard();
+    });
+
+    socket.on("opponentLeft", (data) => {
+      statusDiv.innerText = data.message;
+      gameStarted = false;
+      myTurn = false;
+    });
+
+    socket.on("errorMsg", (msg) => {
+      alert(msg);
+      statusDiv.innerText = msg;
+    });
+
+    function updateBoard(board) {
+      for (let i = 0; i < 9; i++) {
+        cells[i].innerText = board[i];
+      }
+    }
+
+    async function loadLeaderboard() {
+      try {
+        const res = await fetch("/leaderboard");
+        const data = await res.json();
+
+        if (!data.length) {
+          leaderboardDiv.innerHTML = "<h3>Leaderboard</h3><p>No scores yet.</p>";
+          return;
+        }
+
+        let html = "<h3>Leaderboard</h3>";
+        data.forEach((user, index) => {
+          html += `<p>${index + 1}. ${user.username} : ${user.score}</p>`;
+        });
+
+        leaderboardDiv.innerHTML = html;
+      } catch (err) {
+        leaderboardDiv.innerHTML = "<h3>Leaderboard</h3><p>Could not load leaderboard.</p>";
+      }
+    }
+  </script>
+</body>
+</html>
