@@ -75,9 +75,10 @@
 
   <div id="leaderboard"></div>
 
-  <script src="/socket.io/socket.io.js"></script>
+  <script src="http://YOUR_EC2_PUBLIC_IP:4000/socket.io/socket.io.js"></script>
   <script>
-    const socket = io();
+    const BACKEND_URL = "http://YOUR_EC2_PUBLIC_IP:4000";
+    const socket = io(BACKEND_URL);
 
     let roomId = "";
     let mySymbol = "";
@@ -115,10 +116,7 @@
         return;
       }
 
-      socket.emit("move", {
-        roomId,
-        index
-      });
+      socket.emit("move", { roomId, index });
     }
 
     function createRoom() {
@@ -229,7 +227,7 @@
 
     async function loadLeaderboard() {
       try {
-        const res = await fetch("/leaderboard");
+        const res = await fetch(`${BACKEND_URL}/leaderboard`);
         const data = await res.json();
 
         if (!data.length) {

@@ -18,9 +18,11 @@ const io = new Server(server, {
   }
 });
 
+const PORT = process.env.PORT || 4000;
+
+// ===== SCORE SYSTEM =====
 const scoresPath = path.join(__dirname, "scores.json");
 
-// Create scores.json if it does not exist
 if (!fs.existsSync(scoresPath)) {
   fs.writeFileSync(scoresPath, JSON.stringify({}, null, 2));
 }
@@ -54,16 +56,16 @@ app.get("/leaderboard", (req, res) => {
 
   const leaderboard = Object.entries(scores)
     .map(([username, score]) => ({ username, score }))
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 10);
+    .sort((a, b) => b.score - a.score);
 
   res.json(leaderboard);
 });
 
+// ===== GAME =====
 const rooms = {};
 
 function createBoard() {
-  return ["", "", "", "", "", "", "", "", ""];
+  return ["", "", "", "", "", "", "", ""];
 }
 
 function checkWinner(board) {
@@ -229,6 +231,6 @@ io.on("connection", (socket) => {
   });
 });
 
-server.listen(3000, () => {
-  console.log("Server running on http://localhost:3000");
+server.listen(PORT, () => {
+  console.log(`Server running on http://localhost:${PORT}`);
 });
