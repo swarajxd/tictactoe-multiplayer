@@ -65,7 +65,7 @@ app.get("/leaderboard", (req, res) => {
 const rooms = {};
 
 function createBoard() {
-  return ["", "", "", "", "", "", "", ""];
+  return ["", "", "", "", "", "", "", "", ""];
 }
 
 function checkWinner(board) {
